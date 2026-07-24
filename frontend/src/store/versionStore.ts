@@ -25,6 +25,15 @@ interface VersionState {
 const DB_NAME = 'flower-design-db'
 const STORE_NAME = 'versions'
 
+const safeTimestamp = (value: string | undefined | null): number => {
+  if (!value) return 0
+  const t = new Date(value).getTime()
+  return Number.isNaN(t) ? 0 : t
+}
+
+const versionSortTime = (v: DesignVersion): number =>
+  safeTimestamp(v.updatedAt) || safeTimestamp(v.createdAt)
+
 export const useVersionStore = create<VersionState>((set, get) => ({
   versions: [],
   loading: false,
@@ -50,8 +59,11 @@ export const useVersionStore = create<VersionState>((set, get) => ({
     try {
       const versions = await db.getAll(STORE_NAME)
       const sortedVersions = versions.sort(
-        (a: DesignVersion, b: DesignVersion) =>
-          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+        (a: DesignVersion, b: DesignVersion) => {
+          const diff = versionSortTime(b) - versionSortTime(a)
+          if (diff !== 0) return diff
+          return a.id < b.id ? 1 : a.id > b.id ? -1 : 0
+        }
       )
       set({ versions: sortedVersions, loading: false })
     } catch (error) {

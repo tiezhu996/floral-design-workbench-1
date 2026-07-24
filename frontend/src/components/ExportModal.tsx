@@ -1,6 +1,5 @@
 import { useState } from 'react'
-import { X, Download, FileImage, FileText, Image as ImageIcon } from 'lucide-react'
-import html2canvas from 'html2canvas'
+import { X, Download, FileImage, FileText } from 'lucide-react'
 import jsPDF from 'jspdf'
 
 interface ExportModalProps {
@@ -13,31 +12,33 @@ export function ExportModal({ isOpen, onClose, canvasContainerRef }: ExportModal
   const [exporting, setExporting] = useState(false)
   const [exportType, setExportType] = useState<'png' | 'pdf'>('png')
 
-  const handleExport = async () => {
-    if (!canvasContainerRef.current) return
+  const handleExport = () => {
+    const container = canvasContainerRef.current
+    if (!container) return
+    const designCanvas = container.querySelector('canvas') as HTMLCanvasElement | null
+    if (!designCanvas) return
 
     setExporting(true)
     try {
-      const canvas = await html2canvas(canvasContainerRef.current, {
-        backgroundColor: null,
-        scale: 2,
-        useCORS: true,
-      })
+      const imgData = designCanvas.toDataURL('image/png')
+      const pxWidth = designCanvas.width
+      const pxHeight = designCanvas.height
+      const isLandscape = pxWidth > pxHeight
 
       if (exportType === 'png') {
         const link = document.createElement('a')
         link.download = `花艺设计-${Date.now()}.png`
-        link.href = canvas.toDataURL('image/png')
+        link.href = imgData
         link.click()
       } else {
         const pdf = new jsPDF({
-          orientation: canvas.width > canvas.height ? 'portrait' : 'landscape',
+          orientation: isLandscape ? 'landscape' : 'portrait',
           unit: 'px',
-          format: [canvas.width, canvas.height],
+          format: [pxWidth, pxHeight],
+          hotfixes: ['px_scaling'],
         })
 
-        const imgData = canvas.toDataURL('image/png')
-        pdf.addImage(imgData, 'PNG', 0, 0, canvas.width, canvas.height)
+        pdf.addImage(imgData, 'PNG', 0, 0, pxWidth, pxHeight)
         pdf.save(`花艺设计-${Date.now()}.pdf`)
       }
 

@@ -14,6 +14,7 @@ export function MaterialLibrary({ onMaterialSelect }: MaterialLibraryProps) {
   const [selectedCategory, setSelectedCategory] = useState('all')
   const [selectedColor, setSelectedColor] = useState('all')
   const addElement = useCanvasStore((state) => state.addElement)
+  const elements = useCanvasStore((state) => state.elements)
 
   const filteredMaterials = flowerMaterials.filter((material) => {
     const matchesSearch =
@@ -31,8 +32,16 @@ export function MaterialLibrary({ onMaterialSelect }: MaterialLibraryProps) {
   const handleMaterialClick = (material: FlowerMaterial) => {
     onMaterialSelect?.(material)
 
+    const uniqueId = `element-${material.id}-${Date.now()}-${Math.random()
+      .toString(36)
+      .slice(2, 9)}`
+    const nextZIndex = elements.reduce(
+      (max, el) => Math.max(max, el.zIndex || 0),
+      0
+    ) + 1
+
     const newElement: CanvasElementData = {
-      id: `element-${material.id}`,
+      id: uniqueId,
       type: 'flower',
       materialId: material.id,
       x: 200 + Math.random() * 100,
@@ -43,7 +52,7 @@ export function MaterialLibrary({ onMaterialSelect }: MaterialLibraryProps) {
       scaleX: 1,
       scaleY: 1,
       opacity: 1,
-      zIndex: 0,
+      zIndex: nextZIndex,
     }
 
     addElement(newElement)
