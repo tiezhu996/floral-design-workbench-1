@@ -1,6 +1,5 @@
 import { useState } from 'react'
-import { X, Download, FileImage, FileText, Image as ImageIcon } from 'lucide-react'
-import html2canvas from 'html2canvas'
+import { X, Download, FileImage, FileText } from 'lucide-react'
 import jsPDF from 'jspdf'
 
 interface ExportModalProps {
@@ -16,28 +15,30 @@ export function ExportModal({ isOpen, onClose, canvasContainerRef }: ExportModal
   const handleExport = async () => {
     if (!canvasContainerRef.current) return
 
+    // 直接从 fabric 画布元素导出，它始终包含完整的 800×600 设计，
+    // 不受编辑区视口（overflow-hidden）裁剪影响。
+    const sourceCanvas = canvasContainerRef.current.querySelector('canvas')
+    if (!sourceCanvas) return
+
     setExporting(true)
     try {
-      const canvas = await html2canvas(canvasContainerRef.current, {
-        backgroundColor: null,
-        scale: 2,
-        useCORS: true,
-      })
+      const width = sourceCanvas.width
+      const height = sourceCanvas.height
+      const imgData = sourceCanvas.toDataURL('image/png')
 
       if (exportType === 'png') {
         const link = document.createElement('a')
         link.download = `花艺设计-${Date.now()}.png`
-        link.href = canvas.toDataURL('image/png')
+        link.href = imgData
         link.click()
       } else {
         const pdf = new jsPDF({
-          orientation: canvas.width > canvas.height ? 'portrait' : 'landscape',
+          orientation: width > height ? 'landscape' : 'portrait',
           unit: 'px',
-          format: [canvas.width, canvas.height],
+          format: [width, height],
         })
 
-        const imgData = canvas.toDataURL('image/png')
-        pdf.addImage(imgData, 'PNG', 0, 0, canvas.width, canvas.height)
+        pdf.addImage(imgData, 'PNG', 0, 0, width, height)
         pdf.save(`花艺设计-${Date.now()}.pdf`)
       }
 

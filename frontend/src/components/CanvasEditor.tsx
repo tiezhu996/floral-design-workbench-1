@@ -11,6 +11,9 @@ interface CanvasEditorProps {
 export function CanvasEditor({ onCanvasReady }: CanvasEditorProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const fabricCanvasRef = useRef<fabric.Canvas | null>(null)
+  // 渲染令牌：每次重渲染自增，异步 SVG 回调据此判断自己是否已过期，
+  // 避免旧快照的元素被写回到已经重新渲染过的画布上。
+  const renderTokenRef = useRef(0)
   const {
     elements,
     selectedElementId,
@@ -20,7 +23,6 @@ export function CanvasEditor({ onCanvasReady }: CanvasEditorProps) {
     updateElement,
     removeElement,
     selectElement,
-    setBackgroundColor,
   } = useCanvasStore()
 
   const createFabricObject = useCallback(
@@ -91,6 +93,16 @@ export function CanvasEditor({ onCanvasReady }: CanvasEditorProps) {
       }
     })
 
+    canvas.on('selection:updated', (e) => {
+      const selected = e.selected?.[0]
+      if (selected) {
+        const elementId = (selected as fabric.Object & { elementId?: string }).elementId
+        if (elementId) {
+          selectElement(elementId)
+        }
+      }
+    })
+
     canvas.on('selection:cleared', () => {
       selectElement(null)
     })
@@ -105,17 +117,6 @@ export function CanvasEditor({ onCanvasReady }: CanvasEditorProps) {
     const canvas = fabricCanvasRef.current
     if (!canvas) return
 
-    if (canvas.backgroundColor !== backgroundColor) {
-      canvas.backgroundColor = backgroundColor
-      canvas.renderAll()
-      setBackgroundColor(backgroundColor)
-    }
-  }, [backgroundColor, setBackgroundColor])
-
-  useEffect(() => {
-    const canvas = fabricCanvasRef.current
-    if (!canvas) return
-
     canvas.setBackgroundColor(backgroundColor, () => {
       canvas.renderAll()
     })
@@ -124,6 +125,11 @@ export function CanvasEditor({ onCanvasReady }: CanvasEditorProps) {
   useEffect(() => {
     const canvas = fabricCanvasRef.current
     if (!canvas) return
+
+    // 本次渲染的令牌；后续任何异步回调若发现令牌已变更，说明有更新的
+    // 渲染开始了，必须放弃写入，防止旧快照元素被重新加回画布。
+    renderTokenRef.current += 1
+    const myToken = renderTokenRef.current
 
     const renderElements = async () => {
       canvas.clear()
@@ -138,6 +144,11 @@ export function CanvasEditor({ onCanvasReady }: CanvasEditorProps) {
           
           await new Promise<void>((resolve) => {
             fabric.loadSVGFromURL(svgData, (objects, options) => {
+              // 回调返回时若已过期，直接丢弃，不写回画布。
+              if (renderTokenRef.current !== myToken) {
+                resolve()
+                return
+              }
               const group = fabric.util.groupSVGElements(objects, options)
               group.set({
                 left: element.x,
@@ -157,9 +168,13 @@ export function CanvasEditor({ onCanvasReady }: CanvasEditorProps) {
               resolve()
             })
           })
+
+          // 每次 await 之后再次确认令牌，过期则立即停止后续循环。
+          if (renderTokenRef.current !== myToken) return
         }
       }
 
+      if (renderTokenRef.current !== myToken) return
       canvas.renderAll()
     }
 

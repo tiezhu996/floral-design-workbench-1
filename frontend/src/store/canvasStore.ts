@@ -24,6 +24,7 @@ interface CanvasState {
   toggleGrid: () => void
   clearCanvas: () => void
   setElements: (elements: CanvasElementData[]) => void
+  applyDesign: (elements: CanvasElementData[], backgroundColor: string) => void
   loadVersion: (version: DesignVersion) => void
   setCustomPrice: (materialId: string, price: number) => void
   getFlowerCounts: () => FlowerCount[]
@@ -31,6 +32,29 @@ interface CanvasState {
 }
 
 const MAX_HISTORY = 50
+
+// 生成唯一的元素实例 ID。
+const generateElementId = (materialId?: string) =>
+  `element-${materialId ?? 'shape'}-${Date.now()}-${Math.random()
+    .toString(36)
+    .slice(2, 8)}`
+
+// 兼容旧版本数据：为缺失或重复的元素 ID 重新分配唯一实例 ID，
+// 避免同款花材实例因共享 ID 而在编辑/删除时联动。
+const ensureUniqueElementIds = (
+  elements: CanvasElementData[]
+): CanvasElementData[] => {
+  const seen = new Set<string>()
+  return elements.map((el) => {
+    if (!el.id || seen.has(el.id)) {
+      const newId = generateElementId(el.materialId)
+      seen.add(newId)
+      return { ...el, id: newId }
+    }
+    seen.add(el.id)
+    return el
+  })
+}
 
 export const useCanvasStore = create<CanvasState>((set, get) => ({
   elements: [],
@@ -81,7 +105,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
 
   saveHistory: () => {
     set((state) => {
-      const newHistory = state.history.slice(0, state.historyIndex + 2)
+      const newHistory = state.history.slice(0, state.historyIndex + 1)
       newHistory.push({
         elements: JSON.parse(JSON.stringify(state.elements)),
         backgroundColor: state.backgroundColor,
@@ -140,13 +164,26 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
   },
 
   setElements: (elements) => {
-    set({ elements, selectedElementId: null })
+    set({ elements: ensureUniqueElementIds(elements), selectedElementId: null })
+    get().saveHistory()
+  },
+
+  applyDesign: (elements, backgroundColor) => {
+    set({
+      elements: ensureUniqueElementIds(
+        JSON.parse(JSON.stringify(elements))
+      ),
+      backgroundColor,
+      selectedElementId: null,
+    })
     get().saveHistory()
   },
 
   loadVersion: (version) => {
     set({
-      elements: JSON.parse(JSON.stringify(version.canvasElements)),
+      elements: ensureUniqueElementIds(
+        JSON.parse(JSON.stringify(version.canvasElements))
+      ),
       backgroundColor: version.backgroundColor,
       selectedElementId: null,
     })
