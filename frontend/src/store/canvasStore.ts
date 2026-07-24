@@ -24,6 +24,7 @@ interface CanvasState {
   toggleGrid: () => void
   clearCanvas: () => void
   setElements: (elements: CanvasElementData[]) => void
+  applyTemplate: (elements: CanvasElementData[], backgroundColor: string) => void
   loadVersion: (version: DesignVersion) => void
   setCustomPrice: (materialId: string, price: number) => void
   getFlowerCounts: () => FlowerCount[]
@@ -31,6 +32,18 @@ interface CanvasState {
 }
 
 const MAX_HISTORY = 50
+
+function sanitizeElementIds(elements: CanvasElementData[]): CanvasElementData[] {
+  const seenIds = new Set<string>()
+  return elements.map((el) => {
+    let id = el.id
+    if (!id || seenIds.has(id)) {
+      id = `element-${el.materialId || 'item'}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+    }
+    seenIds.add(id)
+    return { ...el, id }
+  })
+}
 
 export const useCanvasStore = create<CanvasState>((set, get) => ({
   elements: [],
@@ -81,7 +94,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
 
   saveHistory: () => {
     set((state) => {
-      const newHistory = state.history.slice(0, state.historyIndex + 2)
+      const newHistory = state.history.slice(0, state.historyIndex + 1)
       newHistory.push({
         elements: JSON.parse(JSON.stringify(state.elements)),
         backgroundColor: state.backgroundColor,
@@ -140,13 +153,25 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
   },
 
   setElements: (elements) => {
-    set({ elements, selectedElementId: null })
+    const sanitized = sanitizeElementIds(JSON.parse(JSON.stringify(elements)))
+    set({ elements: sanitized, selectedElementId: null })
+    get().saveHistory()
+  },
+
+  applyTemplate: (elements, bgColor) => {
+    const sanitized = sanitizeElementIds(JSON.parse(JSON.stringify(elements)))
+    set({
+      elements: sanitized,
+      selectedElementId: null,
+      backgroundColor: bgColor,
+    })
     get().saveHistory()
   },
 
   loadVersion: (version) => {
+    const sanitized = sanitizeElementIds(JSON.parse(JSON.stringify(version.canvasElements)))
     set({
-      elements: JSON.parse(JSON.stringify(version.canvasElements)),
+      elements: sanitized,
       backgroundColor: version.backgroundColor,
       selectedElementId: null,
     })

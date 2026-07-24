@@ -49,10 +49,15 @@ export const useVersionStore = create<VersionState>((set, get) => ({
     set({ loading: true })
     try {
       const versions = await db.getAll(STORE_NAME)
-      const sortedVersions = versions.sort(
-        (a: DesignVersion, b: DesignVersion) =>
-          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-      )
+      const sortedVersions = versions
+        .map((v: DesignVersion) => ({
+          ...v,
+          updatedAt: v.updatedAt || v.createdAt,
+        }))
+        .sort(
+          (a: DesignVersion, b: DesignVersion) =>
+            new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+        )
       set({ versions: sortedVersions, loading: false })
     } catch (error) {
       console.error('加载版本失败:', error)
