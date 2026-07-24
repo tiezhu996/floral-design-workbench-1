@@ -24,6 +24,7 @@ interface CanvasState {
   toggleGrid: () => void
   clearCanvas: () => void
   setElements: (elements: CanvasElementData[]) => void
+  applyTemplate: (elements: CanvasElementData[], backgroundColor: string) => void
   loadVersion: (version: DesignVersion) => void
   setCustomPrice: (materialId: string, price: number) => void
   getFlowerCounts: () => FlowerCount[]
@@ -81,7 +82,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
 
   saveHistory: () => {
     set((state) => {
-      const newHistory = state.history.slice(0, state.historyIndex + 2)
+      const newHistory = state.history.slice(0, state.historyIndex + 1)
       newHistory.push({
         elements: JSON.parse(JSON.stringify(state.elements)),
         backgroundColor: state.backgroundColor,
@@ -140,7 +141,19 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
   },
 
   setElements: (elements) => {
-    set({ elements, selectedElementId: null })
+    set({
+      elements: JSON.parse(JSON.stringify(elements)),
+      selectedElementId: null,
+    })
+    get().saveHistory()
+  },
+
+  applyTemplate: (elements, backgroundColor) => {
+    set({
+      elements: JSON.parse(JSON.stringify(elements)),
+      backgroundColor,
+      selectedElementId: null,
+    })
     get().saveHistory()
   },
 

@@ -10,8 +10,7 @@ interface TemplateLibraryProps {
 
 export function TemplateLibrary({ onTemplateSelect }: TemplateLibraryProps) {
   const [selectedCategory, setSelectedCategory] = useState('all')
-  const setElements = useCanvasStore((state) => state.setElements)
-  const setBackgroundColor = useCanvasStore((state) => state.setBackgroundColor)
+  const applyTemplate = useCanvasStore((state) => state.applyTemplate)
 
   const filteredTemplates = designTemplates.filter(
     (template) =>
@@ -20,8 +19,7 @@ export function TemplateLibrary({ onTemplateSelect }: TemplateLibraryProps) {
 
   const handleTemplateClick = (template: DesignTemplate) => {
     onTemplateSelect?.(template)
-    setElements([...template.canvasElements])
-    setBackgroundColor(template.defaultBackground)
+    applyTemplate(template.canvasElements, template.defaultBackground)
   }
 
   const getCategoryLabel = (category: DesignTemplate['category']) => {
