@@ -10,8 +10,7 @@ interface TemplateLibraryProps {
 
 export function TemplateLibrary({ onTemplateSelect }: TemplateLibraryProps) {
   const [selectedCategory, setSelectedCategory] = useState('all')
-  const setElements = useCanvasStore((state) => state.setElements)
-  const setBackgroundColor = useCanvasStore((state) => state.setBackgroundColor)
+  const applyDesign = useCanvasStore((state) => state.applyDesign)
 
   const filteredTemplates = designTemplates.filter(
     (template) =>
@@ -20,8 +19,15 @@ export function TemplateLibrary({ onTemplateSelect }: TemplateLibraryProps) {
 
   const handleTemplateClick = (template: DesignTemplate) => {
     onTemplateSelect?.(template)
-    setElements([...template.canvasElements])
-    setBackgroundColor(template.defaultBackground)
+    // 为每个元素分配唯一实例 ID，避免重复套用模板时实例间联动。
+    const elements = template.canvasElements.map((el) => ({
+      ...el,
+      id: `element-${el.materialId ?? 'shape'}-${Date.now()}-${Math.random()
+        .toString(36)
+        .slice(2, 8)}`,
+    }))
+    // 元素与背景一次性写入，只产生一个撤销步骤。
+    applyDesign(elements, template.defaultBackground)
   }
 
   const getCategoryLabel = (category: DesignTemplate['category']) => {

@@ -49,9 +49,13 @@ export const useVersionStore = create<VersionState>((set, get) => ({
     set({ loading: true })
     try {
       const versions = await db.getAll(STORE_NAME)
+      // 兼容缺少 updatedAt 的旧版本：回退到 createdAt，保证排序稳定一致。
+      const getSortTime = (v: DesignVersion) => {
+        const time = new Date(v.updatedAt ?? v.createdAt).getTime()
+        return Number.isNaN(time) ? new Date(v.createdAt).getTime() || 0 : time
+      }
       const sortedVersions = versions.sort(
-        (a: DesignVersion, b: DesignVersion) =>
-          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+        (a: DesignVersion, b: DesignVersion) => getSortTime(b) - getSortTime(a)
       )
       set({ versions: sortedVersions, loading: false })
     } catch (error) {
