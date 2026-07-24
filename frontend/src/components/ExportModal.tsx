@@ -1,43 +1,52 @@
 import { useState } from 'react'
-import { X, Download, FileImage, FileText, Image as ImageIcon } from 'lucide-react'
-import html2canvas from 'html2canvas'
+import { X, Download, FileImage, FileText } from 'lucide-react'
 import jsPDF from 'jspdf'
 
 interface ExportModalProps {
   isOpen: boolean
   onClose: () => void
-  canvasContainerRef: React.RefObject<HTMLDivElement>
+  getCanvasDataUrl: () => string
 }
 
-export function ExportModal({ isOpen, onClose, canvasContainerRef }: ExportModalProps) {
+export function ExportModal({ isOpen, onClose, getCanvasDataUrl }: ExportModalProps) {
   const [exporting, setExporting] = useState(false)
   const [exportType, setExportType] = useState<'png' | 'pdf'>('png')
 
   const handleExport = async () => {
-    if (!canvasContainerRef.current) return
-
     setExporting(true)
     try {
-      const canvas = await html2canvas(canvasContainerRef.current, {
-        backgroundColor: null,
-        scale: 2,
-        useCORS: true,
+      const dataUrl = getCanvasDataUrl()
+      if (!dataUrl) {
+        console.error('无法获取画布数据')
+        return
+      }
+
+      const img = new Image()
+      img.crossOrigin = 'anonymous'
+
+      await new Promise<void>((resolve, reject) => {
+        img.onload = () => resolve()
+        img.onerror = reject
+        img.src = dataUrl
       })
+
+      const canvasWidth = img.naturalWidth
+      const canvasHeight = img.naturalHeight
 
       if (exportType === 'png') {
         const link = document.createElement('a')
         link.download = `花艺设计-${Date.now()}.png`
-        link.href = canvas.toDataURL('image/png')
+        link.href = dataUrl
         link.click()
       } else {
+        const orientation = canvasWidth > canvasHeight ? 'landscape' : 'portrait'
         const pdf = new jsPDF({
-          orientation: canvas.width > canvas.height ? 'portrait' : 'landscape',
+          orientation,
           unit: 'px',
-          format: [canvas.width, canvas.height],
+          format: [canvasWidth, canvasHeight],
         })
 
-        const imgData = canvas.toDataURL('image/png')
-        pdf.addImage(imgData, 'PNG', 0, 0, canvas.width, canvas.height)
+        pdf.addImage(dataUrl, 'PNG', 0, 0, canvasWidth, canvasHeight)
         pdf.save(`花艺设计-${Date.now()}.pdf`)
       }
 

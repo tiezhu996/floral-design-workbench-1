@@ -1,16 +1,23 @@
-import { useEffect, useRef, useCallback } from 'react'
+import { useEffect, useRef } from 'react'
 import { fabric } from 'fabric'
 import { useCanvasStore } from '@/store/canvasStore'
 import { flowerMaterials } from '@/mock/flowers'
-import { CanvasElementData } from '@/types'
 
 interface CanvasEditorProps {
   onCanvasReady?: (canvas: fabric.Canvas) => void
 }
 
+const CANVAS_WIDTH = 800
+const CANVAS_HEIGHT = 600
+
 export function CanvasEditor({ onCanvasReady }: CanvasEditorProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const fabricCanvasRef = useRef<fabric.Canvas | null>(null)
+  const renderTokenRef = useRef(0)
+  const isProgrammaticRef = useRef(false)
+  const syncingFromFabricRef = useRef(false)
+  const selectedElementIdRef = useRef<string | null>(null)
+
   const {
     elements,
     selectedElementId,
@@ -20,44 +27,17 @@ export function CanvasEditor({ onCanvasReady }: CanvasEditorProps) {
     updateElement,
     removeElement,
     selectElement,
-    setBackgroundColor,
   } = useCanvasStore()
 
-  const createFabricObject = useCallback(
-    (element: CanvasElementData): fabric.Object | null => {
-      if (element.type === 'flower' && element.materialId) {
-        const material = flowerMaterials.find((m) => m.id === element.materialId)
-        if (!material) return null
-
-        const svgData = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(material.svgContent)}`
-        return new Promise<fabric.Object>((resolve) => {
-          fabric.loadSVGFromURL(svgData, (objects) => {
-            const group = fabric.util.groupSVGElements(objects)
-            group.set({
-              left: element.x,
-              top: element.y,
-              scaleX: element.scaleX,
-              scaleY: element.scaleY,
-              angle: element.rotation,
-              opacity: element.opacity,
-              selectable: true,
-            })
-            resolve(group)
-          })
-        }) as unknown as fabric.Object
-      }
-      return null
-    },
-    []
-  )
+  selectedElementIdRef.current = selectedElementId
 
   useEffect(() => {
     if (!canvasRef.current || fabricCanvasRef.current) return
 
     const canvas = new fabric.Canvas(canvasRef.current, {
-      width: 800,
-      height: 600,
-      backgroundColor: backgroundColor,
+      width: CANVAS_WIDTH,
+      height: CANVAS_HEIGHT,
+      backgroundColor,
       preserveObjectStacking: true,
     })
 
@@ -65,10 +45,12 @@ export function CanvasEditor({ onCanvasReady }: CanvasEditorProps) {
     onCanvasReady?.(canvas)
 
     canvas.on('object:modified', () => {
+      if (isProgrammaticRef.current) return
       const activeObject = canvas.getActiveObject()
       if (activeObject) {
         const elementId = (activeObject as fabric.Object & { elementId?: string }).elementId
         if (elementId) {
+          syncingFromFabricRef.current = true
           updateElement(elementId, {
             x: activeObject.left || 0,
             y: activeObject.top || 0,
@@ -82,6 +64,18 @@ export function CanvasEditor({ onCanvasReady }: CanvasEditorProps) {
     })
 
     canvas.on('selection:created', (e) => {
+      if (isProgrammaticRef.current) return
+      const selected = e.selected?.[0]
+      if (selected) {
+        const elementId = (selected as fabric.Object & { elementId?: string }).elementId
+        if (elementId) {
+          selectElement(elementId)
+        }
+      }
+    })
+
+    canvas.on('selection:updated', (e) => {
+      if (isProgrammaticRef.current) return
       const selected = e.selected?.[0]
       if (selected) {
         const elementId = (selected as fabric.Object & { elementId?: string }).elementId
@@ -92,6 +86,7 @@ export function CanvasEditor({ onCanvasReady }: CanvasEditorProps) {
     })
 
     canvas.on('selection:cleared', () => {
+      if (isProgrammaticRef.current) return
       selectElement(null)
     })
 
@@ -105,79 +100,137 @@ export function CanvasEditor({ onCanvasReady }: CanvasEditorProps) {
     const canvas = fabricCanvasRef.current
     if (!canvas) return
 
-    if (canvas.backgroundColor !== backgroundColor) {
-      canvas.backgroundColor = backgroundColor
-      canvas.renderAll()
-      setBackgroundColor(backgroundColor)
-    }
-  }, [backgroundColor, setBackgroundColor])
-
-  useEffect(() => {
-    const canvas = fabricCanvasRef.current
-    if (!canvas) return
-
     canvas.setBackgroundColor(backgroundColor, () => {
       canvas.renderAll()
     })
   }, [backgroundColor])
 
   useEffect(() => {
+    if (syncingFromFabricRef.current) {
+      syncingFromFabricRef.current = false
+      return
+    }
+
     const canvas = fabricCanvasRef.current
     if (!canvas) return
 
+    const myToken = ++renderTokenRef.current
+
     const renderElements = async () => {
+      isProgrammaticRef.current = true
       canvas.clear()
       canvas.backgroundColor = backgroundColor
+      isProgrammaticRef.current = false
 
       for (const element of elements) {
+        if (myToken !== renderTokenRef.current) return
+
         if (element.type === 'flower' && element.materialId) {
           const material = flowerMaterials.find((m) => m.id === element.materialId)
           if (!material) continue
 
           const svgData = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(material.svgContent)}`
-          
-          await new Promise<void>((resolve) => {
-            fabric.loadSVGFromURL(svgData, (objects, options) => {
-              const group = fabric.util.groupSVGElements(objects, options)
-              group.set({
-                left: element.x,
-                top: element.y,
-                scaleX: element.scaleX,
-                scaleY: element.scaleY,
-                angle: element.rotation,
-                opacity: element.opacity,
-                selectable: true,
+
+          try {
+            await new Promise<void>((resolve) => {
+              fabric.loadSVGFromURL(svgData, (objects, options) => {
+                if (myToken !== renderTokenRef.current) {
+                  resolve()
+                  return
+                }
+                const group = fabric.util.groupSVGElements(objects, options)
+                group.set({
+                  left: element.x,
+                  top: element.y,
+                  scaleX: element.scaleX,
+                  scaleY: element.scaleY,
+                  angle: element.rotation,
+                  opacity: element.opacity,
+                  selectable: true,
+                })
+                ;(group as fabric.Object & { elementId: string }).elementId = element.id
+
+                isProgrammaticRef.current = true
+                canvas.add(group)
+                isProgrammaticRef.current = false
+                resolve()
               })
-              ;(group as fabric.Object & { elementId: string }).elementId = element.id
-              canvas.add(group)
-              
-              if (element.id === selectedElementId) {
-                canvas.setActiveObject(group)
-              }
-              resolve()
             })
-          })
+          } catch {
+            // ignore SVG load errors for individual elements
+          }
         }
       }
+
+      if (myToken !== renderTokenRef.current) return
+
+      isProgrammaticRef.current = true
+      if (selectedElementIdRef.current) {
+        const target = canvas.getObjects().find(
+          (obj) =>
+            (obj as fabric.Object & { elementId?: string }).elementId ===
+            selectedElementIdRef.current
+        )
+        if (target) {
+          canvas.setActiveObject(target)
+        } else {
+          canvas.discardActiveObject()
+        }
+      } else {
+        canvas.discardActiveObject()
+      }
+      isProgrammaticRef.current = false
 
       canvas.renderAll()
     }
 
     renderElements()
-  }, [elements, backgroundColor, selectedElementId])
+  }, [elements, backgroundColor])
+
+  useEffect(() => {
+    const canvas = fabricCanvasRef.current
+    if (!canvas) return
+    if (isProgrammaticRef.current) return
+    if (syncingFromFabricRef.current) return
+
+    const target = canvas
+      .getObjects()
+      .find(
+        (obj) =>
+          (obj as fabric.Object & { elementId?: string }).elementId === selectedElementId
+      )
+
+    isProgrammaticRef.current = true
+    if (target) {
+      canvas.setActiveObject(target)
+    } else {
+      canvas.discardActiveObject()
+    }
+    canvas.renderAll()
+    isProgrammaticRef.current = false
+  }, [selectedElementId])
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Delete' || e.key === 'Backspace') {
-        if (selectedElementId) {
-          removeElement(selectedElementId)
+        const target = document.activeElement
+        if (
+          target &&
+          (target.tagName === 'INPUT' ||
+            target.tagName === 'TEXTAREA' ||
+            (target as HTMLElement).isContentEditable)
+        ) {
+          return
+        }
+        if (selectedElementIdRef.current) {
+          removeElement(selectedElementIdRef.current)
         }
       }
     }
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [selectedElementId, removeElement])
+  }, [removeElement])
 
   return (
     <div className="relative w-full h-full overflow-hidden">
@@ -207,7 +260,7 @@ export function CanvasEditor({ onCanvasReady }: CanvasEditorProps) {
           </div>
         </>
       )}
-      
+
       <div
         className={`absolute inset-0 ${showRulers ? 'top-6 left-6' : ''}`}
         style={{

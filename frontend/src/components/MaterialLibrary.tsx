@@ -32,7 +32,7 @@ export function MaterialLibrary({ onMaterialSelect }: MaterialLibraryProps) {
     onMaterialSelect?.(material)
 
     const newElement: CanvasElementData = {
-      id: `element-${material.id}`,
+      id: `element-${material.id}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       type: 'flower',
       materialId: material.id,
       x: 200 + Math.random() * 100,

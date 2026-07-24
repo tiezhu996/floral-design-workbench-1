@@ -1,5 +1,6 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, useCallback } from 'react'
 import { Flower2, Palette, LayoutTemplate, History, ChevronLeft, ChevronRight } from 'lucide-react'
+import { fabric } from 'fabric'
 import { CanvasEditor } from '@/components/CanvasEditor'
 import { MaterialLibrary } from '@/components/MaterialLibrary'
 import { ColorSchemePanel } from '@/components/ColorSchemePanel'
@@ -23,8 +24,13 @@ export function Editor() {
   const [leftPanelCollapsed, setLeftPanelCollapsed] = useState(false)
   
   const canvasContainerRef = useRef<HTMLDivElement>(null)
+  const fabricCanvasRef = useRef<fabric.Canvas | null>(null)
   const { undo, redo, setBackgroundColor, backgroundColor } = useCanvasStore()
   const { initDB } = useVersionStore()
+
+  const handleCanvasReady = useCallback((canvas: fabric.Canvas) => {
+    fabricCanvasRef.current = canvas
+  }, [])
 
   useEffect(() => {
     initDB()
@@ -54,11 +60,18 @@ export function Editor() {
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [undo, redo])
 
-  const generateThumbnail = () => {
-    const canvas = canvasContainerRef.current?.querySelector('canvas')
+  const getCanvasDataUrl = useCallback(() => {
+    const canvas = fabricCanvasRef.current
     if (!canvas) return ''
-    return canvas.toDataURL('image/png')
-  }
+    return canvas.toDataURL({
+      format: 'png',
+      multiplier: 2,
+    })
+  }, [])
+
+  const generateThumbnail = useCallback(() => {
+    return getCanvasDataUrl()
+  }, [getCanvasDataUrl])
 
   const leftPanelContent = () => {
     switch (leftPanel) {
@@ -172,7 +185,7 @@ export function Editor() {
           />
 
           <div className="flex-1 overflow-hidden bg-gray-100" ref={canvasContainerRef}>
-            <CanvasEditor />
+            <CanvasEditor onCanvasReady={handleCanvasReady} />
           </div>
 
           <CostPanel />
@@ -192,7 +205,7 @@ export function Editor() {
       <ExportModal
         isOpen={showExport}
         onClose={() => setShowExport(false)}
-        canvasContainerRef={canvasContainerRef}
+        getCanvasDataUrl={getCanvasDataUrl}
       />
 
       <PreviewModal
